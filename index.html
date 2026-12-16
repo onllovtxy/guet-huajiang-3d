@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>桂林电子科技大学 · 花江校区 3D 校园漫游</title>
+  <style>
+    :root {
+      --glass-bg: rgba(15, 20, 28, 0.64);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-hover: rgba(255, 255, 255, 0.14);
+      --accent: #f0b85c;
+      --text-main: #f4f6f9;
+      --text-muted: rgba(244, 246, 249, 0.72);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0e1621;
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #loader {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: radial-gradient(circle at 50% 35%, #1d2b3c 0%, #0d141d 100%);
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+    #loader.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .loader-title { font-size: 22px; font-weight: 600; letter-spacing: 2px; color: #fff; }
+    .loader-sub { font-size: 13px; color: var(--accent); letter-spacing: 4px; }
+    .loader-status { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+    .hud-header {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      z-index: 20;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .hud-header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.8px; line-height: 1.3; }
+    .hud-header .motto { margin-top: 3px; font-size: 11px; color: var(--accent); letter-spacing: 2.2px; }
+    .hud-header .hint { margin-top: 6px; font-size: 11px; color: var(--text-muted); }
+
+    .hud-actions {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      max-width: 50vw;
+    }
+    .pill-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease;
+      text-decoration: none;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn:hover { background: var(--glass-hover); }
+    .btn.active { background: rgba(240, 184, 92, 0.24); color: #ffe0a3; }
+
+    .hud-cameras {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px;
+      border-radius: 14px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .hud-cameras::-webkit-scrollbar { display: none; }
+    .hud-cameras .btn { padding: 8px 14px; font-size: 13px; }
+
+    #pins-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .pin {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 22, 32, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      pointer-events: auto;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    }
+    .pin::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -5px;
+      width: 6px;
+      height: 6px;
+      background: var(--accent);
+      border-radius: 50%;
+      transform: translateX(-50%);
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .pin:hover {
+      background: rgba(240, 184, 92, 0.92);
+      border-color: #fff;
+      color: #121820;
+      transform: translate(-50%, -108%) scale(1.05);
+    }
+
+    @media (max-width: 720px) {
+      .hud-header { top: 12px; left: 12px; padding: 9px 12px; }
+      .hud-header h1 { font-size: 14px; }
+      .hud-header .hint { display: none; }
+      .hud-actions { top: 12px; right: 12px; max-width: 58vw; }
+      .btn { padding: 6px 8px; font-size: 11px; }
+      .hud-cameras { bottom: 14px; }
+      .hud-cameras .btn { padding: 7px 11px; font-size: 12px; }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="loader">
+    <div class="loader-title">桂林电子科技大学 · 花江校区</div>
+    <div class="loader-sub">正德厚学 · 笃行致新</div>
+    <div class="loader-status" id="loader-status">正在构建 3D 校园场景...</div>
+  </div>
+
+  <div id="canvas-container"></div>
+  <div id="pins-layer"></div>
+
+  <div class="hud-header">
+    <h1>桂林电子科技大学 · 花江校区</h1>
+    <div class="motto">正德厚学 · 笃行致新</div>
+    <div class="hint">左键旋转 · 滚轮缩放 · 右键平移 · 点击地标直达</div>
+  </div>
+
+  <div class="hud-actions">
+    <div class="pill-group" id="lighting-group">
+      <button class="btn active" data-mood="golden">金色午后</button>
+      <button class="btn" data-mood="noon">晴朗正午</button>
+      <button class="btn" data-mood="dusk">暮色微澜</button>
+    </div>
+    <div class="pill-group">
+      <button class="btn active" id="btn-pins">地标</button>
+      <button class="btn" id="btn-orbit">环绕</button>
+      <a class="btn" href="https://github.com/onllovtxy/guet-huajiang-3d" target="_blank" rel="noopener">Blender源码</a>
+    </div>
+  </div>
+
+  <div class="hud-cameras" id="camera-bar">
+    <button class="btn active" data-cam="aerial">全景鸟瞰</button>
+    <button class="btn" data-cam="library">花江图书馆</button>
+    <button class="btn" data-cam="lake">相思湖畔</button>
+    <button class="btn" data-cam="gate">南大门校名石</button>
+    <button class="btn" data-cam="overview">校园总览</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    function makeRng(seed) {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    }
+    const rand = makeRng(200609);
+    const randRange = (r, a, b) => a + (b - a) * r();
+
+    const container = document.getElementById('canvas-container');
+    const pinsLayer = document.getElementById('pins-layer');
+    const loaderEl = document.getElementById('loader');
+
+    const scene = new THREE.Scene();
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.42;
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.8, 3600);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.492;
+    controls.minDistance = 10;
+    controls.maxDistance = 850;
+    controls.autoRotateSpeed = 0.45;
+
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x2d62a3) },
+        horizonColor: { value: new THREE.Color(0xf4cfa0) },
+        bottomColor: { value: new THREE.Color(0x7b968a) },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 horizonColor;
+        uniform vec3 bottomColor;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = normalize(vWorldPos).y;
+          vec3 col = h > 0.0
+            ? mix(horizonColor, topColor, pow(h, 0.55))
+            : mix(horizonColor, bottomColor, pow(-h, 0.4));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 24), skyMat));
+
+    const hemiLight = new THREE.HemisphereLight(0xffe4bc, 0x38573e, 0.75);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xffd79e, 2.4);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 20;
+    sunLight.shadow.camera.far = 1400;
+    const sd = 340;
+    sunLight.shadow.camera.left = -sd;
+    sunLight.shadow.camera.right = sd;
+    sunLight.shadow.camera.top = sd;
+    sunLight.shadow.camera.bottom = -sd;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    scene.fog = new THREE.FogExp2(0xe6cfb2, 0.00072);
+
+    const M = {
+      grass: new THREE.MeshStandardMaterial({ color: 0x3b6e2e, roughness: 0.9 }),
+      field: new THREE.MeshStandardMaterial({ color: 0x357d2b, roughness: 0.85 }),
+      asphalt: new THREE.MeshStandardMaterial({ color: 0x3d4147, roughness: 0.82 }),
+      plaza: new THREE.MeshStandardMaterial({ color: 0x9e988e, roughness: 0.65 }),
+      darkGranite: new THREE.MeshStandardMaterial({ color: 0x26292d, roughness: 0.28, metalness: 0.15 }),
+      wallWhite: new THREE.MeshStandardMaterial({ color: 0xd9d7cf, roughness: 0.74 }),
+      wallCream: new THREE.MeshStandardMaterial({ color: 0xcabaa1, roughness: 0.76 }),
+      wallTerracotta: new THREE.MeshStandardMaterial({ color: 0x9b4d3c, roughness: 0.74 }),
+      libConcrete: new THREE.MeshStandardMaterial({ color: 0x999892, roughness: 0.7 }),
+      libStone: new THREE.MeshStandardMaterial({ color: 0xb6b2a9, roughness: 0.65 }),
+      roofSlate: new THREE.MeshStandardMaterial({ color: 0x383f4a, roughness: 0.62 }),
+      roofMetal: new THREE.MeshStandardMaterial({ color: 0xadb4bc, roughness: 0.32, metalness: 0.65 }),
+      glass: new THREE.MeshStandardMaterial({ color: 0x244663, roughness: 0.08, metalness: 0.35 }),
+      glassWarm: new THREE.MeshStandardMaterial({
+        color: 0x566875, roughness: 0.1, metalness: 0.2,
+        emissive: 0xffc66e, emissiveIntensity: 0.45
+      }),
+      gold: new THREE.MeshStandardMaterial({
+        color: 0xf0b840, roughness: 0.22, metalness: 0.88,
+        emissive: 0xd49622, emissiveIntensity: 0.18
+      }),
+      limestone: new THREE.MeshStandardMaterial({ color: 0x8d877c, roughness: 0.88 }),
+      pavilionRed: new THREE.MeshStandardMaterial({ color: 0x9c2c24, roughness: 0.5 }),
+      wood: new THREE.MeshStandardMaterial({ color: 0x875c3c, roughness: 0.76 }),
+      railWhite: new THREE.MeshStandardMaterial({ color: 0xe2e2de, roughness: 0.45 }),
+      trackRed: new THREE.MeshStandardMaterial({ color: 0xa63a2e, roughness: 0.82 }),
+      lineWhite: new THREE.MeshStandardMaterial({ color: 0xf0f0ec, roughness: 0.75 }),
+      courtBlue: new THREE.MeshStandardMaterial({ color: 0x2e5b96, roughness: 0.75 }),
+      courtGreen: new THREE.MeshStandardMaterial({ color: 0x2e7346, roughness: 0.75 }),
+      trunk: new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.9 }),
+      leafDeep: new THREE.MeshStandardMaterial({ color: 0x285923, roughness: 0.78 }),
+      leafMid: new THREE.MeshStandardMaterial({ color: 0x3d7029, roughness: 0.74 }),
+      leafGold: new THREE.MeshStandardMaterial({ color: 0x7a852e, roughness: 0.72 }),
+      awningBlue: new THREE.MeshStandardMaterial({ color: 0x3b6ea6, roughness: 0.68 }),
+      awningRed: new THREE.MeshStandardMaterial({ color: 0xb34239, roughness: 0.68 }),
+      lampGlow: new THREE.MeshStandardMaterial({
+        color: 0xffe6b3, emissive: 0xffd782, emissiveIntensity: 1.8, roughness: 0.2
+      }),
+      water: new THREE.MeshStandardMaterial({
+        color: 0x18575c, roughness: 0.06, metalness: 0.3, envMapIntensity: 1.8
+      }),
+      karst: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }),
+    };
+
+    const campusGroup = new THREE.Group();
+    scene.add(campusGroup);
+
+    const unitBox = new THREE.BoxGeometry(1, 1, 1);
+
+    function addBox(bx, by, bz, sx, sy, sz, mat, rotZ = 0, castShadow = true) {
+      const m = new THREE.Mesh(unitBox, mat);
+      m.scale.set(sx, sz, sy);
+      m.position.set(bx, bz, -by);
+      m.rotation.y = rotZ;
+      m.castShadow = castShadow;
+      m.receiveShadow = true;
+      campusGroup.add(m);
+      return m;
+    }
+
+    function addCylinder(bx, by, bz, radius, height, mat, segs = 20, rotX = 0, rotY = 0, rotZ = 0) {
+      const geo = new THREE.CylinderGeometry(radius, radius, height, segs);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(bx, bz, -by);
+      m.rotation.set(rotX, rotZ, rotY);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      campusGroup.add(m);
+      return m;
+    }
+
+    function addCalligraphyPlane(text, bx, by, bz, width, height, vertical = false, fontSize = 110) {
+      const canvas = document.createElement('canvas');
+      canvas.width = vertical ? 256 : 1024;
+      canvas.height = vertical ? 1536 : 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#f5be48';
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 4;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${fontSize}px "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif`;
+
+      if (vertical) {
+        const chars = Array.from(text);
+        const step = canvas.height / (chars.length + 0.6);
+        chars.forEach((ch, i) => {
+          ctx.fillText(ch, canvas.width / 2, step * (i + 0.8));
+        });
+      } else {
+        ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex,
+        transparent: true,
+        roughness: 0.25,
+        metalness: 0.75,
+        emissive: 0xd99b26,
+        emissiveMap: tex,
+        emissiveIntensity: 0.3,
+        side: THREE.DoubleSide,
+      });
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+      plane.position.set(bx, bz, -by);
+      campusGroup.add(plane);
+      return plane;
+    }
+
+    function lakeDepthAt(x, y) {
+      const riverCx = 198 + 18 * Math.sin((y + 60) * 0.008) + (y < -80 ? 28 * Math.max(0, (-80 - y) / 180) : 0);
+      const distRiver = Math.abs(x - riverCx);
+      if (distRiver < 24) return -2.4 * Math.pow(1 - distRiver / 24, 0.7);
+      if (Math.abs(x) < 14 && y > -215 && y < -32) return 0;
+
+      const dIsland = Math.hypot(x / 40, (y - 16) / 52);
+      if (dIsland < 1) return 0;
+
+      const dMin = Math.min(
+        Math.hypot((x + 56) / 48, (y + 52) / 46),
+        Math.hypot((x - 52) / 36, (y + 52) / 38),
+        Math.hypot((x + 62) / 42, (y - 36) / 42),
+        Math.hypot((x - 55) / 32, (y - 30) / 36)
+      );
+      if (dMin < 1) return -2.2 * Math.min(1, (1 - dMin) * 2.4);
+      return 0;
+    }
+
+    function hillHeightAt(x, y) {
+      let h = 0;
+      const d1 = Math.hypot((x + 8) / 32, (y - 38) / 26);
+      if (d1 < 1) h = Math.max(h, 15.5 * Math.pow(Math.cos(d1 * Math.PI * 0.5), 1.6));
+      const d2 = Math.hypot((x - 148) / 26, (y + 28) / 28);
+      if (d2 < 1) h = Math.max(h, 24.0 * Math.pow(Math.cos(d2 * Math.PI * 0.5), 1.4));
+      const d3 = Math.hypot((x + 195) / 72, (y - 180) / 68);
+      if (d3 < 1) h = Math.max(h, 30.0 * Math.pow(Math.cos(d3 * Math.PI * 0.5), 1.5));
+      return h;
+    }
+
+    function buildTerrainAndKarst() {
+      const seg = 128;
+      const size = 640;
+      const geo = new THREE.PlaneGeometry(size, size, seg, seg);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const bx = pos.getX(i);
+        const by = -pos.getZ(i);
+        let bz = lakeDepthAt(bx, by);
+        if (bz >= 0) bz = hillHeightAt(bx, by);
+        pos.setY(i, bz);
+      }
+      geo.computeVertexNormals();
+      const terrain = new THREE.Mesh(geo, M.grass);
+      terrain.receiveShadow = true;
+      campusGroup.add(terrain);
+
+      addBox(0, 0, -1.6, 2600, 2600, 1.0, M.grass, 0, false);
+
+      const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(640, 640), M.water);
+      waterMesh.rotation.x = -Math.PI / 2;
+      waterMesh.position.y = -0.42;
+      waterMesh.receiveShadow = true;
+      campusGroup.add(waterMesh);
+
+      const karstSpecs = [
+        [-280, 340, 85, 70, 118, 1], [-160, 380, 95, 75, 138, 2], [-40, 395, 80, 68, 125, 3],
+        [85, 375, 90, 75, 145, 4], [210, 360, 88, 72, 132, 5], [330, 300, 95, 80, 148, 6],
+        [380, 180, 85, 75, 128, 7], [375, 50, 82, 70, 115, 8], [365, -80, 88, 75, 122, 9],
+        [345, -210, 90, 72, 108, 10], [-340, 220, 85, 75, 112, 11], [-370, 90, 80, 70, 102, 12],
+        [-360, -60, 82, 68, 95, 13], [-220, 520, 120, 95, 175, 14], [-60, 550, 130, 100, 190, 15],
+        [120, 535, 125, 95, 185, 16], [290, 490, 130, 100, 195, 17], [480, 350, 125, 95, 178, 18],
+        [510, 140, 120, 95, 168, 19], [490, -70, 115, 90, 155, 20], [-460, 340, 115, 95, 162, 21],
+      ];
+
+      const cGreen = new THREE.Color(0x28572d);
+      const cRock = new THREE.Color(0x6d706a);
+
+      for (const [kx, ky, rx, ry, kh, kseed] of karstSpecs) {
+        const krng = makeRng(kseed * 137);
+        const rings = 16, segs = 24;
+        const verts = [];
+        const indices = [];
+        for (let r = 0; r < rings; r++) {
+          const t = r / (rings - 1);
+          const rf = Math.pow(1 - Math.pow(t, 1.45), 0.8);
+          const bz = -2 + kh * Math.pow(t, 0.88);
+          for (let s = 0; s < segs; s++) {
+            const ang = (2 * Math.PI * s) / segs;
+            let wob = 1 + 0.22 * Math.sin(ang * 4 + kseed)
+              + 0.14 * Math.cos(ang * 7 - kseed * 2)
+              + 0.06 * Math.sin(ang * 11 + kseed * 3);
+            wob += randRange(krng, -0.04, 0.04) * (1 - t * 0.35);
+            const vx = rx * rf * wob * Math.cos(ang);
+            const vy = ry * rf * wob * Math.sin(ang);
+            verts.push(vx, bz, -vy);
+          }
+        }
+        const peakIdx = rings * segs;
+        verts.push(randRange(krng, -4, 4), kh + 2, -randRange(krng, -4, 4));
+        for (let r = 0; r < rings - 1; r++) {
+          for (let s = 0; s < segs; s++) {
+            const sn = (s + 1) % segs;
+            const a = r * segs + s, b = r * segs + sn;
+            const c = (r + 1) * segs + sn, d = (r + 1) * segs + s;
+            indices.push(a, c, b, a, d, c);
+          }
+        }
+        for (let s = 0; s < segs; s++) {
+          const sn = (s + 1) % segs;
+          indices.push((rings - 1) * segs + s, peakIdx, (rings - 1) * segs + sn);
+        }
+        const kGeo = new THREE.BufferGeometry();
+        kGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+        kGeo.setIndex(indices);
+        kGeo.computeVertexNormals();
+        const norms = kGeo.attributes.normal;
+        const cols = new Float32Array(norms.count * 3);
+        const tmp = new THREE.Color();
+        for (let i = 0; i < norms.count; i++) {
+          const ny = Math.max(0, norms.getY(i));
+          const mix = THREE.MathUtils.clamp((ny - 0.32) / 0.35, 0, 1);
+          tmp.lerpColors(cRock, cGreen, mix);
+          cols[i * 3] = tmp.r;
+          cols[i * 3 + 1] = tmp.g;
+          cols[i * 3 + 2] = tmp.b;
+        }
+        kGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        const km = new THREE.Mesh(kGeo, M.karst);
+        km.position.set(kx, 0, -ky);
+        km.receiveShadow = true;
+        campusGroup.add(km);
+      }
+    }
+
+    function buildRoadsAndSouthGate() {
+      addBox(0, -232, 0.06, 520, 16, 0.14, M.asphalt, 0, false);
+      addBox(0, -125, 0.10, 22, 185, 0.20, M.plaza, 0, false);
+      addBox(0, -148, 0.22, 4.5, 95, 0.16, M.grass, 0, false);
+      for (const sx of [-12.5, 12.5]) {
+        addBox(sx, -148, 0.12, 2.4, 92, 0.18, M.water, 0, false);
+        addBox(sx + (sx > 0 ? 1.4 : -1.4), -148, 0.24, 0.45, 92, 0.30, M.libStone);
+      }
+
+      [[106, 108, 7.5], [168, 162, 8.0]].forEach(([rx, ry, width], ringIdx) => {
+        const segs = 96, hw = width * 0.5;
+        const verts = [], indices = [];
+        for (let i = 0; i < segs; i++) {
+          const a = (2 * Math.PI * i) / segs;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const cx = rx * ca, cy = ry * sa - 5;
+          let nx = ca / rx, ny = sa / ry;
+          const nl = Math.hypot(nx, ny);
+          nx /= nl; ny /= nl;
+          const zr = lakeDepthAt(cx, cy) >= -0.1 ? 0.16 : 0.65;
+          verts.push(cx - nx * hw, zr, -(cy - ny * hw));
+          verts.push(cx + nx * hw, zr, -(cy + ny * hw));
+        }
+        for (let i = 0; i < segs; i++) {
+          const ni = (i + 1) % segs;
+          const a = (2 * Math.PI * i) / segs;
+          const cx = rx * Math.cos(a), cy = ry * Math.sin(a) - 5;
+          if (ringIdx === 1 && cy < -166 && Math.abs(cx) < 58) continue;
+          const i0 = i * 2, i1 = i * 2 + 1, n0 = ni * 2, n1 = ni * 2 + 1;
+          indices.push(i0, n1, i1, i0, n0, n1);
+        }
+        const rGeo = new THREE.BufferGeometry();
+        rGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+        rGeo.setIndex(indices);
+        rGeo.computeVertexNormals();
+        const rMat = M.asphalt.clone();
+        rMat.side = THREE.DoubleSide;
+        const rm = new THREE.Mesh(rGeo, rMat);
+        rm.receiveShadow = true;
+        campusGroup.add(rm);
+      });
+
+      addCylinder(0, -96, 0.14, 22, 0.24, M.plaza, 40);
+      addBox(0, -96, 0.45, 9.5, 2.8, 0.6, M.darkGranite);
+      addBox(0, -96, 2.0, 7.8, 1.5, 2.8, M.limestone);
+      addCalligraphyPlane('正德厚学  笃行致新', 0, -96.82, 2.1, 7.2, 1.5, false, 84);
+
+      addCylinder(0, -212, 0.12, 28, 0.2, M.plaza, 40);
+      addCylinder(0, -212, 0.42, 5.6, 0.65, M.libStone, 28);
+      addCylinder(0, -212, 0.72, 5.1, 0.2, M.grass, 28);
+
+      const monoGeo = new THREE.CylinderGeometry(0.95, 1.55, 10.4, 12, 8);
+      const mp = monoGeo.attributes.position;
+      const grng = makeRng(1960);
+      for (let i = 0; i < mp.count; i++) {
+        mp.setX(i, mp.getX(i) * randRange(grng, 0.9, 1.1));
+        mp.setZ(i, mp.getZ(i) * 0.65 * randRange(grng, 0.9, 1.1));
+      }
+      monoGeo.computeVertexNormals();
+      const mono = new THREE.Mesh(monoGeo, M.limestone);
+      mono.position.set(0, 5.7, 212);
+      mono.castShadow = true;
+      mono.receiveShadow = true;
+      campusGroup.add(mono);
+
+      [[-2.8, -211.8, 2.1, 1.4, 2.1], [2.8, -211.6, 2.0, 1.5, 2.4], [-2.3, -213.1, 1.35, 1.0, 0.95]].forEach(([bx, by, sx, sy, sz]) => {
+        const bg = new THREE.IcosahedronGeometry(1, 1);
+        bg.scale(sx, sz, sy);
+        const bm = new THREE.Mesh(bg, M.limestone);
+        bm.position.set(bx, 1.1, -by);
+        bm.castShadow = true;
+        campusGroup.add(bm);
+      });
+
+      addCalligraphyPlane('桂林电子科技大学', 0, -213.05, 6.0, 1.45, 8.6, true, 132);
+
+      for (const side of [-1, 1]) {
+        const gx = side * 19.5;
+        addBox(gx, -212, 2.1, 7.0, 5.5, 4.2, M.libStone);
+        addBox(gx, -212, 4.35, 8.6, 6.8, 0.45, M.roofSlate);
+        addBox(gx, -214.8, 2.1, 4.8, 0.2, 2.4, M.glassWarm);
+        addBox(side * 33, -216, 1.4, 20.0, 1.2, 2.8, M.libConcrete);
+      }
+    }
+
+    function buildLibrary() {
+      const lx = 0, ly = -12;
+      addBox(lx, ly, 0.8, 74, 48, 1.6, M.plaza);
+      addBox(lx, ly + 2, 11.2, 66, 38, 19.6, M.libConcrete);
+      addBox(lx, ly + 0.5, 21.8, 71, 44, 2.2, M.libStone);
+      addBox(lx, ly + 0.5, 23.2, 68, 41, 0.9, M.roofSlate);
+      addBox(lx, ly - 15.2, 5.8, 38, 4, 9.6, M.glassWarm);
+      for (let mx = -18; mx <= 18; mx += 3) {
+        addBox(lx + mx, ly - 17.25, 5.8, 0.18, 0.25, 9.6, M.roofSlate);
+      }
+      for (const mz of [3.6, 6.2, 8.8]) {
+        addBox(lx, ly - 17.28, mz, 38.2, 0.25, 0.22, M.roofSlate);
+      }
+      addBox(lx, ly - 17.5, 11.2, 68.5, 5.5, 1.8, M.libStone);
+      addBox(lx, ly - 17.2, 16.2, 64.5, 1.0, 8.4, M.glass);
+      for (let fx = -32; fx <= 32; fx += 2) {
+        const finH = Math.abs(fx) > 14 ? 8.8 : 4.6;
+        const finZ = Math.abs(fx) > 14 ? 16.3 : 14.2;
+        addBox(lx + fx, ly - 18.0, finZ, 0.42, 1.35, finH, M.libStone);
+      }
+      for (const side of [-1, 1]) {
+        const sx = lx + side * 33.2;
+        addBox(sx, ly + 2, 12, 0.6, 32, 15, M.glass);
+        for (let fy = -12; fy <= 16; fy += 4) {
+          addBox(sx + side * 0.4, ly + fy, 12, 1.0, 0.5, 16.5, M.libStone);
+        }
+      }
+
+      addCalligraphyPlane('圖  書  館', lx, ly - 19.1, 15.6, 16.5, 3.8, false, 150);
+      addCalligraphyPlane('L I B R A R Y', lx, ly - 19.05, 12.8, 12.0, 2.2, false, 78);
+
+      for (let s = 0; s < 6; s++) {
+        addBox(lx, ly - 21 - s * 0.85, 1.45 - s * 0.24, 34 + s * 1.2, 0.95, 0.26, M.plaza);
+      }
+      addBox(lx, ly - 35, 0.14, 72, 26, 0.24, M.plaza, 0, false);
+
+      const fx = lx, fy = ly - 35.5;
+      addBox(fx, fy, 0.35, 17.5, 11.5, 0.45, M.darkGranite);
+      addBox(fx, fy, 0.52, 16.2, 10.2, 0.15, M.water, 0, false);
+      for (let t = 0; t < 5; t++) {
+        addBox(fx, fy, 0.65 + t * 0.32, 13 - t * 2.1, 7.8 - t * 1.25, 0.32, M.darkGranite);
+      }
+      for (const bx of [-14.5, -10.5, 10.5, 14.5]) {
+        addBox(bx, fy - 0.5, 0.55, 2.4, 0.65, 0.45, M.wood);
+      }
+    }
+
+    function buildPavilion(x, y, z, scale = 1) {
+      addCylinder(x, y, z + 0.4 * scale, 4.6 * scale, 0.8 * scale, M.plaza, 6);
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        addCylinder(x + 3.4 * scale * Math.cos(a), y + 3.4 * scale * Math.sin(a), z + 2.6 * scale, 0.22 * scale, 3.8 * scale, M.pavilionRed, 8);
+      }
+      for (const [rad, hoff, ch] of [[5.6, 4.7, 2.2], [3.8, 6.4, 2.1]]) {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(rad * scale, ch * scale, 6), M.roofSlate);
+        cone.position.set(x, z + hoff * scale, -y);
+        cone.castShadow = true;
+        campusGroup.add(cone);
+      }
+      addCylinder(x, y, z + 7.6 * scale, 0.32 * scale, 0.65 * scale, M.gold, 10);
+    }
+
+    function buildWaterfrontAndBridges() {
+      buildPavilion(-8, 38, hillHeightAt(-8, 38) - 0.5, 1.15);
+      buildPavilion(-72, 62, 0.1, 0.95);
+
+      const boardwalks = [
+        [14, -46, 56, -46, 3.6],
+        [56, -46, 76, -30, 3.6],
+        [-14, -46, -52, -50, 3.6],
+        [-52, -50, -86, -34, 3.6],
+        [28, 12, 68, 22, 3.4],
+      ];
+      for (const [x0, y0, x1, y1, w] of boardwalks) {
+        const cx = 0.5 * (x0 + x1), cy = 0.5 * (y0 + y1);
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        const ang = Math.atan2(y1 - y0, x1 - x0);
+        addBox(cx, cy, 0.55, len, w, 0.25, M.wood, ang);
+        const nx = -Math.sin(ang), ny = Math.cos(ang);
+        for (const s of [-1, 1]) {
+          const rx = cx + nx * (w * 0.46) * s;
+          const ry = cy + ny * (w * 0.46) * s;
+          addBox(rx, ry, 1.35, len, 0.14, 0.14, M.railWhite, ang);
+          addBox(rx, ry, 0.95, len, 0.10, 0.10, M.railWhite, ang);
+          const nPosts = Math.max(3, Math.floor(len / 5));
+          for (let p = 0; p <= nPosts; p++) {
+            const t = p / nPosts;
+            const px = x0 + (x1 - x0) * t + nx * (w * 0.46) * s;
+            const py = y0 + (y1 - y0) * t + ny * (w * 0.46) * s;
+            addBox(px, py, 0.95, 0.16, 0.16, 0.95, M.railWhite, ang);
+            if (p % 2 === 0) addCylinder(px, py, -0.55, 0.24, 2.2, M.libConcrete, 8);
+          }
+        }
+      }
+
+      addBox(198, 88, 2.2, 62, 11.5, 0.8, M.asphalt);
+      for (const sy of [-5.4, 5.4]) addBox(198, 88 + sy, 3.1, 62, 0.4, 1.0, M.railWhite);
+      for (const px of [178, 190, 206, 218]) addCylinder(px, 88, -0.2, 1.4, 4.6, M.libConcrete, 10);
+    }
+
+    function buildTeachingBuilding(x, y, w, d, floors = 5, rotZ = 0, wallMat = M.wallWhite, roofStyle = 'gable') {
+      const h = floors * 3.55;
+      addBox(x, y, h * 0.5, w, d, h, wallMat, rotZ);
+      for (let fl = 0; fl < floors; fl++) {
+        const fz = fl * 3.55 + 1.95;
+        addBox(x, y, fz, w + 0.16, d + 0.16, 1.65, fl === 0 ? M.glassWarm : M.glass, rotZ, false);
+        addBox(x, y, fz + 0.95, w + 0.45, d + 0.45, 0.22, wallMat, rotZ, false);
+      }
+      if (roofStyle === 'gable') {
+        const hw = w * 0.5 + 0.7, hd = d * 0.5 + 0.7;
+        const rh = Math.min(4.2, d * 0.24);
+        const shape = new THREE.Shape();
+        shape.moveTo(-hd, 0);
+        shape.lineTo(hd, 0);
+        shape.lineTo(0, rh);
+        shape.closePath();
+        const rGeo = new THREE.ExtrudeGeometry(shape, { depth: hw * 2, bevelEnabled: false });
+        rGeo.translate(0, 0, -hw);
+        rGeo.rotateY(Math.PI / 2);
+        const rm = new THREE.Mesh(rGeo, M.roofSlate);
+        rm.position.set(x, h, -y);
+        rm.rotation.y = rotZ;
+        rm.castShadow = true;
+        campusGroup.add(rm);
+      } else {
+        addBox(x, y, h + 0.55, w + 0.8, d + 0.8, 1.1, M.roofSlate, rotZ);
+      }
+    }
+
+    function buildCourtyardCluster(cx, cy, rotDeg, wallMat = M.wallWhite) {
+      const rot = THREE.MathUtils.degToRad(rotDeg);
+      const ca = Math.cos(rot), sa = Math.sin(rot);
+      const l2w = (lx, ly) => [cx + lx * ca - ly * sa, cy + lx * sa + ly * ca];
+      const [wx, wy] = l2w(0, 12);
+      buildTeachingBuilding(wx, wy, 36, 11, 5, rot, wallMat);
+      const [lx1, ly1] = l2w(-13.5, -2.5);
+      buildTeachingBuilding(lx1, ly1, 20, 10, 4, rot + Math.PI / 2, wallMat);
+      const [rx1, ry1] = l2w(13.5, -2.5);
+      buildTeachingBuilding(rx1, ry1, 20, 10, 4, rot + Math.PI / 2, wallMat);
+    }
+
+    function buildAllBuildings() {
+      buildCourtyardCluster(96, -26, 82);
+      buildCourtyardCluster(98, 28, 98);
+      buildCourtyardCluster(82, 78, 125);
+      buildTeachingBuilding(68, -88, 42, 16, 6, THREE.MathUtils.degToRad(32), M.wallTerracotta, 'flat');
+      buildTeachingBuilding(118, -84, 34, 13, 5, THREE.MathUtils.degToRad(52), M.wallWhite, 'gable');
+      buildTeachingBuilding(52, -142, 46, 15, 6, THREE.MathUtils.degToRad(15), M.wallCream, 'flat');
+      buildTeachingBuilding(-52, -138, 40, 14, 5, THREE.MathUtils.degToRad(-18), M.wallWhite, 'gable');
+      buildCourtyardCluster(136, 62, 102);
+      [
+        [248, 128, 36, 14, 6], [262, 92, 32, 14, 7],
+        [252, 56, 38, 14, 6], [295, 110, 34, 14, 5],
+      ].forEach(([hx, hy, hw, hd, fl]) => {
+        buildTeachingBuilding(hx, hy, hw, hd, fl, THREE.MathUtils.degToRad(-12), M.wallWhite, 'flat');
+      });
+    }
+
+    function buildStadium(cx, cy, rotZ, scale) {
+      const sLen = 50 * scale, oRad = 28 * scale, iRad = 21 * scale;
+      const makeCapsule = (rad, h, mat, yOff) => {
+        const sh = new THREE.Shape();
+        sh.absarc(sLen * 0.5, 0, rad, -Math.PI / 2, Math.PI / 2, false);
+        sh.absarc(-sLen * 0.5, 0, rad, Math.PI / 2, Math.PI * 1.5, false);
+        const geo = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 18 });
+        geo.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(cx, yOff, -cy);
+        m.rotation.y = rotZ;
+        m.receiveShadow = true;
+        campusGroup.add(m);
+      };
+      makeCapsule(oRad, 0.16, M.trackRed, 0.04);
+      makeCapsule(iRad, 0.22, M.field, 0.05);
+      addBox(cx, cy, 0.29, 0.4 * scale, iRad * 1.85, 0.04, M.lineWhite, rotZ, false);
+
+      const ca = Math.cos(rotZ), sa = Math.sin(rotZ);
+      for (let t = 0; t < 4; t++) {
+        const tx = cx - sa * (oRad + (4 + t * 1.6) * scale);
+        const ty = cy + ca * (oRad + (4 + t * 1.6) * scale);
+        addBox(tx, ty, (0.6 + t * 0.65) * scale, sLen * 0.95, 1.5 * scale, (1.2 + t * 1.3) * scale, M.libStone, rotZ);
+      }
+      addBox(cx - sa * (oRad + 6.5 * scale), cy + ca * (oRad + 6.5 * scale), 5.8 * scale, sLen * 0.98, 9.5 * scale, 0.45 * scale, M.roofMetal, rotZ);
+    }
+
+    function buildSportsAndDorms() {
+      buildStadium(-138, 12, Math.PI / 2, 0.88);
+      buildStadium(-48, 178, Math.PI / 2, 0.68);
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 3; c++) {
+          addBox(-152 + c * 15.5, -56 - r * 22, 0.14, 13, 19.5, 0.18, (r + c) % 2 === 0 ? M.courtBlue : M.courtGreen, 0, false);
+        }
+      }
+      const gx = -142, gy = -108, gr = THREE.MathUtils.degToRad(-18);
+      addBox(gx, gy, 5.5, 46, 34, 11, M.libStone, gr);
+      addBox(gx, gy, 5.0, 46.4, 34.4, 5.2, M.glass, gr, false);
+      const dome = new THREE.Mesh(new THREE.CylinderGeometry(19, 19, 48, 20), M.roofMetal);
+      dome.rotation.order = 'YXZ';
+      dome.rotation.set(0, gr, Math.PI / 2);
+      dome.scale.set(0.36, 1, 1);
+      dome.position.set(gx, 11.2, -gy);
+      dome.castShadow = true;
+      campusGroup.add(dome);
+
+      [
+        [-25, 0, 212, 165, 222, 6],
+        [-15, 0, 208, 128, 158, 4],
+        [-10, 25, 205, 76, 114, 5],
+        [-15, -35, 196, 228, 256, 4],
+      ].forEach(([cx, cy, rad, a0, a1, cnt]) => {
+        for (let i = 0; i < cnt; i++) {
+          const t = i / Math.max(1, cnt - 1);
+          const ang = THREE.MathUtils.degToRad(a0 + (a1 - a0) * t);
+          buildTeachingBuilding(
+            cx + rad * Math.cos(ang),
+            cy + rad * Math.sin(ang),
+            34, 11.5, 6, ang + Math.PI / 2,
+            i % 2 === 0 ? M.wallCream : M.wallWhite, 'gable'
+          );
+        }
+      });
+
+      const sr = THREE.MathUtils.degToRad(-16);
+      for (let i = 0; i < 6; i++) {
+        const sx = -112 + i * 11.5, sy = -118 - i * 3.5;
+        addBox(sx, sy, 3.8, 9.5, 9.0, 7.6, M.wallCream, sr);
+        addBox(sx, sy, 2.0, 9.7, 9.2, 2.4, M.glassWarm, sr, false);
+        addBox(sx, sy - 4.8, 3.6, 9.2, 1.8, 0.25, i % 2 === 0 ? M.awningRed : M.awningBlue, sr);
+      }
+    }
+
+    function buildTreesAndLamps() {
+      const trees = [];
+      for (let y = -198; y < -50; y += 12) {
+        trees.push([-15.8, y, 0, 1.15], [15.8, y, 0, 1.15]);
+      }
+      [
+        [-25, -42, 1.55], [-32, -32, 1.4], [25, -42, 1.55], [32, -30, 1.45],
+        [-20, -52, 1.3], [20, -52, 1.3], [-38, -20, 1.35], [38, -20, 1.35],
+      ].forEach(([tx, ty, sc]) => trees.push([tx, ty, 0, sc]));
+
+      for (let tx = -56; tx <= 56; tx += 9) {
+        if (Math.abs(tx) < 25) continue;
+        trees.push([tx, -220 + randRange(rand, -3, 3), 0, randRange(rand, 1.1, 1.5)]);
+        trees.push([tx, -202 + randRange(rand, -3, 3), 0, randRange(rand, 1.0, 1.4)]);
+      }
+
+      for (let i = 0; i < 70; i++) {
+        const ang = rand() * Math.PI * 2;
+        const r = randRange(rand, 7.5, 29);
+        const tx = -8 + r * Math.cos(ang), ty = 38 + r * 0.82 * Math.sin(ang);
+        const tz = hillHeightAt(tx, ty);
+        if (tz > 1.2) trees.push([tx, ty, tz - 0.3, randRange(rand, 0.95, 1.45)]);
+      }
+
+      for (let i = 0; i < 360; i++) {
+        const tx = randRange(rand, -220, 230), ty = randRange(rand, -205, 215);
+        if (lakeDepthAt(tx, ty) < -0.05) continue;
+        if (Math.abs(tx) < 42 && ty > -62 && ty < 22) continue;
+        if (Math.abs(tx) < 22 && ty > -225 && ty < -45) continue;
+        if (tx > -170 && tx < -105 && ty > -130 && ty < 60) continue;
+        if (tx > -75 && tx < -20 && ty > 145 && ty < 210) continue;
+        if (tx > 72 && tx < 155 && ty > -105 && ty < 95 && rand() < 0.72) continue;
+        trees.push([tx, ty, hillHeightAt(tx, ty), randRange(rand, 0.9, 1.55)]);
+      }
+
+      const trunkGeo = new THREE.CylinderGeometry(0.18, 0.35, 3.2, 6);
+      trunkGeo.translate(0, 1.6, 0);
+      const crownGeo = new THREE.IcosahedronGeometry(2.4, 1);
+      crownGeo.scale(1.05, 0.85, 1.05);
+      crownGeo.translate(0, 4.7, 0);
+
+      const trunkInst = new THREE.InstancedMesh(trunkGeo, M.trunk, trees.length);
+      const leafMats = [M.leafDeep, M.leafMid, M.leafGold];
+      const buckets = [[], [], []];
+      const dummy = new THREE.Object3D();
+
+      trees.forEach(([tx, ty, tz, sc], idx) => {
+        dummy.position.set(tx, tz, -ty);
+        dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+        dummy.scale.set(sc, sc * randRange(rand, 0.88, 1.15), sc);
+        dummy.updateMatrix();
+        trunkInst.setMatrixAt(idx, dummy.matrix);
+        buckets[idx % 3].push(dummy.matrix.clone());
+      });
+      trunkInst.castShadow = true;
+      campusGroup.add(trunkInst);
+
+      buckets.forEach((mats, bIdx) => {
+        const inst = new THREE.InstancedMesh(crownGeo, leafMats[bIdx], mats.length);
+        mats.forEach((mat4, i) => inst.setMatrixAt(i, mat4));
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        campusGroup.add(inst);
+      });
+
+      for (let y = -192; y < -55; y += 22) {
+        for (const sx of [-10.8, 10.8]) {
+          addCylinder(sx, y, 2.8, 0.1, 5.6, M.roofSlate, 6);
+          addCylinder(sx, y, 5.75, 0.28, 0.35, M.lampGlow, 8);
+        }
+      }
+    }
+
+    buildTerrainAndKarst();
+    buildRoadsAndSouthGate();
+    buildLibrary();
+    buildWaterfrontAndBridges();
+    buildAllBuildings();
+    buildSportsAndDorms();
+    buildTreesAndLamps();
+
+    const MOODS = {
+      golden: {
+        top: 0x2d62a3, horizon: 0xf4cfa0, bottom: 0x7b968a,
+        fog: 0xe6cfb2, fogDensity: 0.00072,
+        sunPos: [-260, 145, 210], sunColor: 0xffd79e, sunInt: 2.45,
+        hemiSky: 0xffe4bc, hemiGround: 0x38573e, hemiInt: 0.72,
+        exposure: 1.08, warmGlow: 0.45,
+      },
+      noon: {
+        top: 0x1e6ec7, horizon: 0xcbe4f7, bottom: 0x89a89a,
+        fog: 0xd0e4f2, fogDensity: 0.00052,
+        sunPos: [-120, 340, 140], sunColor: 0xfff8eb, sunInt: 2.35,
+        hemiSky: 0xdff1ff, hemiGround: 0x456649, hemiInt: 0.88,
+        exposure: 1.02, warmGlow: 0.12,
+      },
+      dusk: {
+        top: 0x121d38, horizon: 0xc9735b, bottom: 0x243342,
+        fog: 0x4b475c, fogDensity: 0.0009,
+        sunPos: [-320, 62, 190], sunColor: 0xff9357, sunInt: 1.65,
+        hemiSky: 0x7c8db8, hemiGround: 0x1b2633, hemiInt: 0.55,
+        exposure: 0.96, warmGlow: 1.35,
+      },
+    };
+
+    function applyMood(key) {
+      const m = MOODS[key];
+      if (!m) return;
+      skyMat.uniforms.topColor.value.setHex(m.top);
+      skyMat.uniforms.horizonColor.value.setHex(m.horizon);
+      skyMat.uniforms.bottomColor.value.setHex(m.bottom);
+      scene.fog.color.setHex(m.fog);
+      scene.fog.density = m.fogDensity;
+      sunLight.position.set(...m.sunPos);
+      sunLight.color.setHex(m.sunColor);
+      sunLight.intensity = m.sunInt;
+      hemiLight.color.setHex(m.hemiSky);
+      hemiLight.groundColor.setHex(m.hemiGround);
+      hemiLight.intensity = m.hemiInt;
+      renderer.toneMappingExposure = m.exposure;
+      M.glassWarm.emissiveIntensity = m.warmGlow;
+    }
+    applyMood('golden');
+
+    const CAMERAS = {
+      aerial:   { pos: [-185, 175, 310], target: [12, 12, -18] },
+      library:  { pos: [-12, 10.5, 88],  target: [0, 10.2, 16] },
+      lake:     { pos: [22, 5.2, 88],    target: [88, 11.5, 14] },
+      gate:     { pos: [8.5, 4.6, 231],  target: [0, 5.7, 212] },
+      overview: { pos: [0, 320, 260],    target: [0, 0, 0] },
+    };
+
+    let anim = null;
+    function flyTo(pos, target, duration = 1200) {
+      anim = {
+        startTime: performance.now(),
+        duration,
+        fromPos: camera.position.clone(),
+        toPos: new THREE.Vector3(...pos),
+        fromTarget: controls.target.clone(),
+        toTarget: new THREE.Vector3(...target),
+      };
+    }
+
+    camera.position.set(...CAMERAS.aerial.pos);
+    controls.target.set(...CAMERAS.aerial.target);
+    controls.update();
+    controls.addEventListener('start', () => { anim = null; });
+
+    const LANDMARKS = [
+      { label: '南大门 · 校名巨石',   pos: [0, 12, 212],    cam: [8.5, 4.6, 231],   target: [0, 5.7, 212] },
+      { label: '师生情广场 · 校训石', pos: [0, 7, 96],      cam: [14, 7.5, 122],    target: [0, 2.5, 96] },
+      { label: '花江图书馆',          pos: [0, 28, 12],     cam: [-12, 10.5, 88],   target: [0, 10.2, 16] },
+      { label: '相思湖',              pos: [46, 5, 38],     cam: [22, 5.2, 88],     target: [88, 11.5, 14] },
+      { label: '圣人山 · 鸿亭',       pos: [-8, 25, -38],   cam: [-58, 32, -88],    target: [-8, 14, -38] },
+      { label: '一教 ~ 三教',         pos: [96, 24, -10],   cam: [32, 34, 48],      target: [96, 12, -10] },
+      { label: '逸夫科技楼',          pos: [68, 25, 88],    cam: [28, 18, 138],     target: [68, 12, 88] },
+      { label: '西区运动场 · 体育馆', pos: [-138, 18, -12], cam: [-210, 68, 68],    target: [-138, 6, -12] },
+      { label: '怡园 · 沁园 · 馨园',  pos: [-190, 26, -95], cam: [-270, 95, -180],  target: [-165, 10, -75] },
+      { label: '花江大桥 · 花江慧谷', pos: [248, 28, -92],  cam: [155, 62, -165],   target: [248, 12, -92] },
+    ];
+
+    let showPins = true;
+    const pinEls = LANDMARKS.map((lm) => {
+      const el = document.createElement('button');
+      el.className = 'pin';
+      el.textContent = lm.label;
+      el.addEventListener('click', () => {
+        flyTo(lm.cam, lm.target, 1300);
+        document.querySelectorAll('#camera-bar .btn').forEach(b => b.classList.remove('active'));
+      });
+      pinsLayer.appendChild(el);
+      return { el, vec: new THREE.Vector3(...lm.pos) };
+    });
+
+    function updatePins() {
+      if (!showPins) { pinsLayer.style.display = 'none'; return; }
+      pinsLayer.style.display = 'block';
+      const w = window.innerWidth, h = window.innerHeight;
+      for (const item of pinEls) {
+        const p = item.vec.clone().project(camera);
+        if (p.z > 1 || p.x < -1.1 || p.x > 1.1 || p.y < -1.1 || p.y > 1.1) {
+          item.el.style.display = 'none';
+          continue;
+        }
+        item.el.style.display = 'block';
+        item.el.style.left = `${(p.x * 0.5 + 0.5) * w}px`;
+        item.el.style.top = `${(-p.y * 0.5 + 0.5) * h}px`;
+      }
+    }
+
+    document.getElementById('camera-bar').addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn[data-cam]');
+      if (!btn) return;
+      const preset = CAMERAS[btn.dataset.cam];
+      if (!preset) return;
+      document.querySelectorAll('#camera-bar .btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      flyTo(preset.pos, preset.target, 1250);
+    });
+
+    document.getElementById('lighting-group').addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn[data-mood]');
+      if (!btn) return;
+      document.querySelectorAll('#lighting-group .btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      applyMood(btn.dataset.mood);
+    });
+
+    const btnPins = document.getElementById('btn-pins');
+    btnPins.addEventListener('click', () => {
+      showPins = !showPins;
+      btnPins.classList.toggle('active', showPins);
+    });
+
+    const btnOrbit = document.getElementById('btn-orbit');
+    btnOrbit.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      btnOrbit.classList.toggle('active', controls.autoRotate);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    requestAnimationFrame(() => loaderEl.classList.add('hidden'));
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      if (anim) {
+        const t = Math.min(1, (now - anim.startTime) / anim.duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        camera.position.lerpVectors(anim.fromPos, anim.toPos, ease);
+        controls.target.lerpVectors(anim.fromTarget, anim.toTarget, ease);
+        if (t >= 1) anim = null;
+      }
+      controls.update();
+      updatePins();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
